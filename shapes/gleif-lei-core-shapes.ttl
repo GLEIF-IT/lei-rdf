@@ -1,0 +1,275 @@
+# SHACL shapes for GLEIF Level 1 LEI records
+#
+# Validates instance data against the constraints already asserted (as OWL
+# restrictions) in the lei-rdf ontology, plus the lexical rules of ISO 17442.
+# Written as a starting point for GLEIF-IT/lei-rdf issue #218 ("Consider use
+# of SHACL for constraints rather than OWL restrictions").
+#
+# Design notes:
+# - Pure SHACL Core only in this file. The ISO 7064 MOD 97-10 check-digit
+#   constraint needs arithmetic and lives in gleif-lei-checksum-sparql.ttl
+#   (SHACL-SPARQL), with a standalone Python cross-check in
+#   tools/lei_checksum.py for engines without SPARQL constraint support.
+# - SHACL does not apply rdfs:subPropertyOf entailment, so where the ontology
+#   allows gleif-L1:identifiesAndRecords to satisfy a gleif-base:identifies
+#   restriction, the shapes use sh:alternativePath instead of relying on
+#   inference.
+# - The value sets (registration status, entity status, validation sources)
+#   are copied from the ontology's own owl:oneOf lists. The deprecated
+#   gleif-L1:RegistrationStatusMerged is excluded, matching the ontology's
+#   closed list on gleif-L1:LegalEntityIdentifierRegistryEntry.
+# - ISO 17442:2019 defines the LEI as 18 uppercase alphanumeric characters
+#   followed by 2 decimal check digits, with no semantics attached to
+#   character positions. The former convention that characters 5-6 are "00"
+#   is not enforced here: GLEIF's own sample data contains legacy
+#   pre-2012 LEIs (e.g. 6SHGI4ZSSLCXXQSBB395) that do not follow it.
+
+@prefix sh:         <http://www.w3.org/ns/shacl#> .
+@prefix xsd:        <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:       <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:        <http://www.w3.org/2002/07/owl#> .
+@prefix dct:        <http://purl.org/dc/terms/> .
+@prefix gleif-base: <https://www.gleif.org/ontology/Base/> .
+@prefix gleif-L1:   <https://www.gleif.org/ontology/L1/> .
+@prefix gleif-ra:   <https://www.gleif.org/ontology/RegistrationAuthority/> .
+@prefix gleif-elf:  <https://www.gleif.org/ontology/EntityLegalForm/> .
+@prefix gleif-sh:   <https://www.gleif.org/shapes/L1/> .
+
+<https://www.gleif.org/shapes/L1>
+    a owl:Ontology ;
+    rdfs:label "GLEIF L1 SHACL shapes (draft contribution)"@en ;
+    dct:description "SHACL Core shapes validating Level 1 LEI records against the constraints of the GLEIF L1 and Base ontologies and the lexical rules of ISO 17442."@en ;
+    rdfs:seeAlso <https://github.com/GLEIF-IT/lei-rdf/issues/218> ;
+    .
+
+#################################################################
+# 1. The LEI value itself, wherever gleif-L1:LEI is asserted
+#################################################################
+
+gleif-sh:LEIValueShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf gleif-L1:LEI ;
+    rdfs:label "LEI lexical form" ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:name "LEI is a single plain string" ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "gleif-L1:LEI is functional: at most one plain xsd:string value is allowed." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:name "LEI length and character set" ;
+        sh:minLength 20 ;
+        sh:maxLength 20 ;
+        sh:pattern "^[A-Z0-9]{20}$" ;
+        sh:message "An LEI must be exactly 20 characters drawn from A-Z and 0-9 (ISO 17442). Truncated, lower-case, or otherwise malformed values are not LEIs." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:name "LEI check-digit positions are numeric" ;
+        sh:pattern "^[A-Z0-9]{18}[0-9]{2}$" ;
+        sh:message "Characters 19-20 of an LEI are the ISO 7064 MOD 97-10 check digits and must be decimal digits (ISO 17442)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:name "LEI check-digit range" ;
+        sh:pattern "(0[2-9]|[1-8][0-9]|9[0-8])$" ;
+        sh:message "ISO 7064 MOD 97-10 check digits always fall in the range 02-98; an LEI ending in 00, 01, or 99 is arithmetically impossible." ;
+    ] ;
+    .
+
+#################################################################
+# 2. gleif-L1:LegalEntityIdentifier
+#################################################################
+
+gleif-sh:LegalEntityIdentifierShape
+    a sh:NodeShape ;
+    sh:targetClass gleif-L1:LegalEntityIdentifier ;
+    rdfs:label "Legal entity identifier" ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "A LegalEntityIdentifier must carry exactly one gleif-L1:LEI value (ontology: qualified cardinality 1)." ;
+    ] ;
+    sh:property [
+        sh:path [ sh:alternativePath ( gleif-base:identifies gleif-L1:identifiesAndRecords ) ] ;
+        sh:minCount 1 ;
+        sh:class gleif-L1:RegisteredEntity ;
+        sh:message "A LegalEntityIdentifier must identify exactly one RegisteredEntity, via gleif-base:identifies or its subproperty gleif-L1:identifiesAndRecords (ontology: qualified cardinality 1 on gleif-base:identifies)." ;
+    ] ;
+    .
+
+#################################################################
+# 3. gleif-L1:LegalEntityIdentifierRegistryEntry
+#################################################################
+
+gleif-sh:LegalEntityIdentifierRegistryEntryShape
+    a sh:NodeShape ;
+    sh:targetClass gleif-L1:LegalEntityIdentifierRegistryEntry ;
+    rdfs:label "LEI registry entry" ;
+    sh:property [
+        sh:path gleif-L1:LEI ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "A registry entry must carry exactly one gleif-L1:LEI value." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasRegistrationStatus ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in (
+            gleif-L1:RegistrationStatusAnnulled
+            gleif-L1:RegistrationStatusDuplicate
+            gleif-L1:RegistrationStatusIssued
+            gleif-L1:RegistrationStatusLapsed
+            gleif-L1:RegistrationStatusPendingArchival
+            gleif-L1:RegistrationStatusPendingTransfer
+            gleif-L1:RegistrationStatusRetired
+        ) ;
+        sh:message "A registry entry must have exactly one registration status from the ontology's closed list (the deprecated RegistrationStatusMerged is excluded, matching the ontology's owl:oneOf)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasManagingLOU ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-L1:LocalOperatingUnit ;
+        sh:message "A registry entry must reference exactly one managing LOU, and it must be a gleif-L1:LocalOperatingUnit." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:identifiesAndRecords ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-L1:RegisteredEntity ;
+        sh:message "A registry entry must identify and record exactly one RegisteredEntity." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasInitialRegistrationDate ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A registry entry must have exactly one initial registration date (xsd:dateTime)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasLastUpdateDate ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A registry entry must have exactly one last update date (xsd:dateTime)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasNextRenewalDate ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A registry entry has at most one next renewal date (xsd:dateTime)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasValidationIdentifier ;
+        sh:maxCount 1 ;
+        sh:class gleif-L1:BusinessRegistryIdentifier ;
+        sh:message "A registry entry has at most one validation identifier, and it must be a BusinessRegistryIdentifier." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasValidationSources ;
+        sh:in (
+            gleif-L1:ValidationSourceKindEntitySuppliedOnly
+            gleif-L1:ValidationSourceKindFullyCorroborated
+            gleif-L1:ValidationSourceKindPartiallyCorroborated
+        ) ;
+        sh:message "Validation sources must come from the ontology's closed list of ValidationSourceKind individuals." ;
+    ] ;
+    .
+
+#################################################################
+# 4. gleif-L1:LegalEntity (constraints inherited from RegisteredEntity)
+#################################################################
+
+gleif-sh:LegalEntityShape
+    a sh:NodeShape ;
+    sh:targetClass gleif-L1:LegalEntity ;
+    rdfs:label "Legal entity" ;
+    sh:property [
+        sh:path gleif-L1:hasLegalName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "A registered entity must have exactly one legal name (ontology: cardinality 1 on gleif-L1:hasLegalName)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasEntityStatus ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in (
+            gleif-base:EntityStatusActive
+            gleif-base:EntityStatusInactive
+            gleif-base:EntityStatusNull
+        ) ;
+        sh:message "A registered entity must have exactly one entity status from the Base ontology's EntityStatus individuals." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasLegalAddress ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-base:PhysicalAddress ;
+        sh:message "A registered entity must have exactly one legal address (a PhysicalAddress)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasHeadquartersAddress ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-base:PhysicalAddress ;
+        sh:message "A registered entity must have exactly one headquarters address (a PhysicalAddress)." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:hasLegalJurisdiction ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "A registered entity must have exactly one legal jurisdiction." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasRegistrationIdentifier ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-L1:BusinessRegistryIdentifier ;
+        sh:message "A registered entity must have exactly one registration identifier (a BusinessRegistryIdentifier)." ;
+    ] ;
+    sh:xone (
+        [ sh:property [ sh:path gleif-L1:hasLegalForm     ; sh:minCount 1 ; sh:maxCount 1 ; sh:class gleif-elf:EntityLegalForm ] ]
+        [ sh:property [ sh:path gleif-L1:hasLegalFormText ; sh:minCount 1 ; sh:maxCount 1 ] ]
+    ) ;
+    sh:message "A registered entity must have exactly one of gleif-L1:hasLegalForm (an ELF code) or gleif-L1:hasLegalFormText, never both and never neither. This is the exact invalid-data case requested in issue #91." ;
+    .
+
+#################################################################
+# 5. gleif-L1:BusinessRegistryIdentifier
+#################################################################
+
+gleif-sh:BusinessRegistryIdentifierShape
+    a sh:NodeShape ;
+    sh:targetClass gleif-L1:BusinessRegistryIdentifier ;
+    rdfs:label "Business registry identifier" ;
+    sh:property [
+        sh:path gleif-L1:hasEntityID ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:message "A business registry identifier must carry exactly one entity ID string." ;
+    ] ;
+    sh:property [
+        sh:path gleif-base:identifies ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:class gleif-L1:RegisteredEntity ;
+        sh:message "A business registry identifier must identify exactly one RegisteredEntity." ;
+    ] ;
+    sh:property [
+        sh:path gleif-L1:hasRegisteredAuthority ;
+        sh:class gleif-ra:BusinessRegistry ;
+        sh:message "The registered authority of a business registry identifier must be a known gleif-ra:BusinessRegistry individual. A reference to a registration authority that does not exist in the RA data is the dangling-reference case raised in issue #218." ;
+    ] ;
+    sh:xone (
+        [ sh:property [ sh:path gleif-L1:hasRegisteredAuthority ; sh:minCount 1 ; sh:maxCount 1 ] ]
+        [ sh:property [ sh:path gleif-L1:hasOtherAuthority      ; sh:minCount 1 ; sh:maxCount 1 ] ]
+    ) ;
+    sh:message "A business registry identifier must carry exactly one of hasRegisteredAuthority or hasOtherAuthority, never both and never neither (ontology: union plus complement restriction)." ;
+    .

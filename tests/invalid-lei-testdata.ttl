@@ -1,0 +1,71 @@
+# Deliberately invalid Level 1 test data, in the spirit of issue #91
+# ("Create invalid sample data for validation testing").
+#
+# Every defect below is drawn from a value actually published by an
+# authoritative register, so the test suite doubles as documentation of
+# failure modes observed in the wild. Expected outcomes are listed per node.
+
+@prefix rdf:            <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd:            <http://www.w3.org/2001/XMLSchema#> .
+@prefix gleif-base:     <https://www.gleif.org/ontology/Base/> .
+@prefix gleif-L1:       <https://www.gleif.org/ontology/L1/> .
+@prefix gleif-elf:      <https://www.gleif.org/ontology/EntityLegalForm/> .
+@prefix t:              <https://example.org/lei-shacl-test/> .
+@prefix lcc-3166-1-adj: <https://www.omg.org/spec/LCC/Countries/ISO3166-1-CountryCodes-Adjunct/> .
+
+# --- N1: 16-character truncation (as published by the FDIC for every LEI it carries).
+# Expected: length, charset, check-digit-position, and check-digit-range shapes fire.
+# The ISO 7064 SPARQL constraint must NOT fire (gated on lexical validity).
+t:N1-truncated
+    gleif-L1:LEI "7H6GLXDRUGQFU57R" .
+
+# --- N2: letter O where the real LEI has a zero (as filed in the EIOPA register
+# for AP Skadesforsikring Aktieselskab; the real LEI is 5493000MN7XN3BBKCE67).
+# Expected: all core lexical shapes pass; ONLY the ISO 7064 checksum constraint fires.
+t:N2-letter-O
+    gleif-L1:LEI "5493O00MN7XN3BBKCE67" .
+
+# --- N3: lexically well-formed but arithmetically impossible value
+# (as filed in SEC Form N-CEN).
+# Expected: all core lexical shapes pass; ONLY the ISO 7064 checksum constraint fires.
+t:N3-impossible
+    gleif-L1:LEI "00000000000000238096" .
+
+# --- N4: check digits 00, impossible under MOD 97-10 by construction
+# (as filed in the EIOPA register for European Risk Insurance Company ehf.).
+# Expected: check-digit-range shape fires AND the ISO 7064 constraint fires.
+t:N4-checkdigits-00
+    gleif-L1:LEI "00000000000000000000" .
+
+# --- N5: valid control (JPMorgan Chase Bank, NA). Expected: no violations.
+t:N5-valid-control
+    gleif-L1:LEI "7H6GLXDRUGQFU57RNE97" .
+
+# --- E1: the exact case named in issue #91: a legal entity with values for
+# BOTH hasLegalForm and hasLegalFormText. All other required properties are
+# present so that the sh:xone violation is the only expected result.
+t:ELF-TEST
+    a gleif-elf:EntityLegalForm .
+
+t:E1-address
+    a gleif-base:PhysicalAddress ;
+    gleif-base:hasAddressLine1 "1 Test Street" ;
+    gleif-base:hasCity "Testville" ;
+    gleif-base:hasCountry lcc-3166-1-adj:GB .
+
+t:E1-bid
+    a gleif-L1:BusinessRegistryIdentifier ;
+    gleif-base:identifies t:E1-both-legal-forms ;
+    gleif-L1:hasEntityID "TEST123" ;
+    gleif-L1:hasOtherAuthority "Test Registry Authority" .
+
+t:E1-both-legal-forms
+    a gleif-L1:LegalEntity ;
+    gleif-base:hasEntityStatus gleif-base:EntityStatusActive ;
+    gleif-base:hasLegalJurisdiction lcc-3166-1-adj:GB ;
+    gleif-L1:hasHeadquartersAddress t:E1-address ;
+    gleif-L1:hasLegalAddress t:E1-address ;
+    gleif-L1:hasLegalForm t:ELF-TEST ;
+    gleif-L1:hasLegalFormText "Limited Company" ;
+    gleif-L1:hasLegalName "Both Forms Test Entity Ltd" ;
+    gleif-L1:hasRegistrationIdentifier t:E1-bid .
